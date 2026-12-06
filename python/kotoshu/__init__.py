@@ -1,20 +1,21 @@
-"""Kotoshu HTTP API client.
+"""Kotoshu for Python: the native spell-check engine and the HTTP API client.
 
-Thin sync client for the kotoshu-server HTTP API.
+One package, two backends. The native engine (the Rust core behind the
+Ruby gem and the wasm build) ships inside this wheel and is the default;
+the HTTP client talks to a kotoshu-server and needs the ``http`` extra.
+Both return the same result types, so handling is identical across
+backends. ``KOTOSHU_BACKEND`` selects one: ``native``, ``http`` or
+``auto`` (the default: native when the extension is importable).
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any
 
-try:
+if TYPE_CHECKING:  # the HTTP client needs the `http` extra at run time
     import requests
-except ImportError as exc:  # pragma: no cover
-    raise ImportError(
-        "kotoshu requires 'requests'; install with: pip install kotoshu"
-    ) from exc
 
 
 @dataclass
@@ -59,7 +60,7 @@ class Detection:
 
 
 class KotoshuError(Exception):
-    """Raised when the kotoshu server returns an error."""
+    """Raised when a kotoshu backend returns an error."""
 
 
 class ResourceNotSetupError(KotoshuError):
@@ -68,6 +69,8 @@ class ResourceNotSetupError(KotoshuError):
 
 class Client:
     """Sync client for the kotoshu-server HTTP API.
+
+    Needs the ``http`` extra (``pip install kotoshu[http]``).
 
     Args:
         base_url: Base URL, e.g. "http://localhost:9292".
@@ -84,6 +87,13 @@ class Client:
         timeout: float = 30.0,
         session: requests.Session | None = None,
     ) -> None:
+        try:
+            import requests
+        except ImportError as exc:  # pragma: no cover
+            raise ImportError(
+                "the kotoshu HTTP client requires 'requests'; "
+                "install it with: pip install kotoshu[http]"
+            ) from exc
         self.base_url = base_url.rstrip("/")
         self.default_language = language
         self.timeout = timeout
