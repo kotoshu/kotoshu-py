@@ -1,10 +1,11 @@
-"""Native backend selection and wrapper tests (no network, no wheel).
+"""Native backend selection and wrapper tests (no network).
 
-The kotoshu_native extension module is not installed in this venv (the
-wheel awaits its first PyPI publish), so import success is simulated with
-a real in-memory module object implementing the documented surface; the
+Import success is simulated with a real in-memory module object
+implementing the documented surface, so these tests run whether or not
+the kotoshu.kotoshu_native extension is installed in the venv; the
 selection logic itself is exercised through its pure function with plain
-strings and bools.
+strings and bools. test_real_module_surface additionally exercises the
+real extension when it is present.
 """
 import types
 
@@ -105,7 +106,7 @@ def test_resolve_backend_forced_native_missing_raises():
     with pytest.raises(NativeUnavailableError) as excinfo:
         resolve_backend("native", False)
     message = str(excinfo.value)
-    assert "PyPI" in message
+    assert "kotoshu.kotoshu_native" in message
     assert "maturin develop" in message
 
 
@@ -136,7 +137,7 @@ def test_backend_native_forced_but_unavailable(no_native, monkeypatch):
     monkeypatch.setenv(k_native.ENV_VAR, "native")
     with pytest.raises(NativeUnavailableError) as excinfo:
         kotoshu.backend()
-    assert "PyPI" in str(excinfo.value)
+    assert "kotoshu.kotoshu_native" in str(excinfo.value)
     assert "maturin develop" in str(excinfo.value)
 
 
@@ -201,7 +202,7 @@ def test_dictionary_operation_failure_wrapped(monkeypatch):
 
 @pytest.mark.skipif(not k_native.available(), reason="kotoshu_native wheel not installed")
 def test_real_module_surface():
-    import kotoshu_native
+    from kotoshu import kotoshu_native
 
     assert isinstance(kotoshu_native.VERSION, str)
     assert kotoshu_native.available() is True

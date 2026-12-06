@@ -1,33 +1,45 @@
+# The PyPI `kotoshu` package: the Rust engine (abi3 wheel) plus the Python
+# API, built with maturin as a mixed Rust/Python project. One package:
+#   pip install kotoshu        # the native engine (default backend)
+#   pip install kotoshu[http]  # + the kotoshu-server HTTP client
+# Publishing is keyless through .github/workflows/release.yml behind the
+# kotoshu-v* tag — the same repository and workflow filename the PyPI
+# project's trusted publisher has registered since 0.1.0 (see RELEASING.md).
 [build-system]
-requires = ["setuptools>=68", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.5,<2.0"]
+build-backend = "maturin"
 
 [project]
+# The version is the owner's decision for every release (patch policy),
+# kept in sync with Cargo.toml (maturin reads this file).
 name = "kotoshu"
-version = "0.1.0"
-description = "Python client for the Kotoshu HTTP spell-check API"
+version = "0.1.1"
+description = "Kotoshu spell-check engine for Python: the native Rust engine (abi3 wheel) and the kotoshu-server HTTP client"
 readme = "README.md"
 license = { text = "BSD-2-Clause" }
 authors = [{ name = "Ribose Inc.", email = "open.source@ribose.com" }]
 requires-python = ">=3.10"
-dependencies = ["requests>=2.28"]
 classifiers = [
   "License :: OSI Approved :: BSD License",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Rust",
   "Topic :: Text Processing",
 ]
 
-# The `native` extra pulls the `kotoshu-native` wheel (live on PyPI; the
-# kotoshu-rs wheel matrix ships prebuilt cp310-cp313 wheels for linux
-# x86_64/aarch64, macOS x86_64/arm64 and windows x64 — other platforms
-# compile from source and need a Rust toolchain). See README "Native
-# backend".
 [project.optional-dependencies]
-native = ["kotoshu-native"]
+# The HTTP client (kotoshu.Client) needs requests; the native engine needs
+# nothing beyond this wheel.
+http = ["requests>=2.28"]
 
 [project.urls]
-Homepage = "https://github.com/kotoshu/kotoshu-python"
-Source = "https://github.com/kotoshu/kotoshu-python"
+Homepage = "https://github.com/kotoshu/kotoshu-py"
+Source = "https://github.com/kotoshu/kotoshu-py"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.maturin]
+# The extension module is `kotoshu.kotoshu_native` (inside the package, next
+# to the Python API under python/); the top-level `kotoshu_native` shim in
+# python/ keeps the old import name working. maturin packages only the
+# module-name's package by default, hence the second entry.
+module-name = "kotoshu.kotoshu_native"
+python-source = "python"
+python-packages = ["kotoshu", "kotoshu_native.py"]

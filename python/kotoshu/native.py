@@ -1,17 +1,15 @@
-"""Optional native (Rust) engine backend.
+"""Native (Rust) engine backend.
 
-Wraps the ``kotoshu_native`` extension module -- the ``kotoshu-native``
-wheel built from the kotoshu-rs repository -- behind the same result
-shapes the HTTP client returns, so ``Suggestion`` objects are identical
-across backends.
-
-The wheel is published on PyPI (``pip install kotoshu-native``, or
-``pip install kotoshu[native]``); platform wheels cover linux
-x86_64/aarch64, macOS x86_64/arm64 and windows x64 from the first
-matrix-built release onward -- until such a release reaches PyPI, some
-platforms compile from source (needs a Rust toolchain). Without the
-module ``available()`` is False and the default ``auto`` backend quietly
-falls back to HTTP (see README, "Native backend").
+Wraps the ``kotoshu.kotoshu_native`` extension module -- the Rust engine
+compiled into this wheel -- behind the same result shapes the HTTP client
+returns, so ``Suggestion`` objects are identical across backends. The
+extension is part of the package: ``pip install kotoshu`` installs it as
+an abi3 wheel for linux x86_64/aarch64, macOS x86_64/arm64 and windows
+x64 (further architectures from the emulated matrix), serving every
+CPython from 3.10. If the module does not import (a platform without a
+prebuilt wheel, built from source without a Rust toolchain),
+``available()`` is False and the default ``auto`` backend falls back to
+HTTP.
 """
 
 from __future__ import annotations
@@ -23,8 +21,8 @@ from typing import Any
 from . import KotoshuError, Suggestion
 
 try:
-    import kotoshu_native as _native
-except ImportError:  # the wheel is not installed; see module docstring
+    from . import kotoshu_native as _native
+except ImportError:  # the extension did not load; see module docstring
     _native = None
 
 #: Environment variable selecting the backend: "native", "http" or "auto".
@@ -36,11 +34,10 @@ AUTO = "auto"
 
 _UNAVAILABLE_MESSAGE = (
     "the native backend was requested (KOTOSHU_BACKEND=native) but the "
-    "'kotoshu_native' extension module could not be imported.\n"
-    "Install the wheel from PyPI: pip install kotoshu-native\n"
-    "(or pip install kotoshu[native]); on a platform without a prebuilt "
-    "wheel this compiles from source, which needs a Rust toolchain. "
-    "Alternatively build it locally from the kotoshu-rs repository:\n"
+    "'kotoshu.kotoshu_native' extension module could not be imported.\n"
+    "This wheel ships the extension; a platform without a prebuilt wheel "
+    "compiles it from source at install time, which needs a Rust "
+    "toolchain. To build it locally from the kotoshu-rs repository:\n"
     "  python3 -m venv .venv && . .venv/bin/activate\n"
     "  pip install maturin\n"
     "  maturin develop   # inside kotoshu-rs/kotoshu-python\n"
@@ -49,11 +46,11 @@ _UNAVAILABLE_MESSAGE = (
 
 
 class NativeUnavailableError(KotoshuError):
-    """The native backend was requested but kotoshu_native is missing."""
+    """The native backend was requested but the extension is missing."""
 
 
 def available() -> bool:
-    """Return True when the kotoshu_native extension module is importable."""
+    """Return True when the kotoshu.kotoshu_native extension module is importable."""
     return _native is not None
 
 
@@ -62,7 +59,7 @@ def resolve_backend(setting: str | None, native_available: bool) -> str:
 
     Pure decision function (no environment, no imports): `setting` is the
     raw env value (None or empty means "auto"), `native_available` is
-    whether kotoshu_native imports. Raises NativeUnavailableError when
+    whether the extension imports. Raises NativeUnavailableError when
     "native" is forced but unavailable, ValueError for anything else.
     """
     choice = (setting or AUTO).strip().lower()
@@ -83,7 +80,7 @@ def backend() -> str:
     """Return the backend in effect: "native" or "http".
 
     Honors KOTOSHU_BACKEND (native|http|auto; default auto: native when
-    the wheel is importable, else http). Raises NativeUnavailableError
+    the extension is importable, else http). Raises NativeUnavailableError
     when "native" is forced but the module is missing.
     """
     return resolve_backend(os.environ.get(ENV_VAR), available())
@@ -130,9 +127,9 @@ class Dictionary:
 
 
 class NativeBackend:
-    """Facade over the kotoshu_native extension module.
+    """Facade over the kotoshu.kotoshu_native extension module.
 
-    Constructing one without the wheel raises NativeUnavailableError
+    Constructing one without the extension raises NativeUnavailableError
     with instructions (see the module docstring and README).
     """
 
@@ -141,12 +138,12 @@ class NativeBackend:
 
     @property
     def VERSION(self) -> str:
-        """The kotoshu_native module version string."""
+        """The extension module's version string."""
         return self._module.VERSION
 
     @staticmethod
     def available() -> bool:
-        """Return True when the kotoshu_native extension module is importable."""
+        """Return True when the kotoshu.kotoshu_native extension module is importable."""
         return available()
 
     def dictionary(self, aff_path: str, dic_path: str) -> Dictionary:
@@ -158,7 +155,7 @@ def dictionary(aff_path: str, dic_path: str) -> Dictionary:
     """Load a native dictionary; the offline spell-check entry point.
 
     Convenience for ``NativeBackend().dictionary(...)``; raises
-    NativeUnavailableError when the wheel is not importable.
+    NativeUnavailableError when the extension is not importable.
     """
     return NativeBackend().dictionary(aff_path, dic_path)
 

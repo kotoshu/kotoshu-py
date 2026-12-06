@@ -8,10 +8,13 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,6 +23,7 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.4"
+      - uses: dtolnay/rust-toolchain@stable
       - name: Server under test
         run: |
           gem install kotoshu-server --no-document
@@ -30,15 +34,15 @@ jobs:
             sleep 1
           done
           echo "server never became healthy" >&2; exit 1
-      - name: Install
+      - name: Install (maturin develop builds the extension)
         run: |
-          python -m pip install --upgrade pip
-          pip install -e . pytest
+          python -m pip install --upgrade pip maturin pytest requests
+          maturin develop
       - name: Test
         run: python -m pytest -q
-      - name: Wheel builds
+      - name: Wheel builds (abi3)
         run: |
-          pip install build
-          python -m build --wheel
+          maturin build --release --out dist
+          ls -lh dist
           pip install dist/*.whl --force-reinstall --no-deps
-          python -c "import kotoshu; print(kotoshu.__name__)"
+          python scripts/python_wheel_smoke.py

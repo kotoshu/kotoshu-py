@@ -1,0 +1,27 @@
+[package]
+name = "kotoshu-py"
+# The PyPI distribution version is the owner's decision for every release
+# (patch policy); kept in sync with pyproject.toml (maturin reads that file).
+version = "0.1.1"
+edition = "2021"
+license = "BSD-2-Clause"
+repository = "https://github.com/kotoshu/kotoshu-py"
+homepage = "https://github.com/kotoshu/kotoshu-py"
+description = "the PyPI kotoshu package: the kotoshu_native extension module over the kotoshu engine's pyo3 surface, plus the Python API"
+publish = false # the engine is kotoshu on crates.io; this crate builds the wheel, never crates.io
+
+[lib]
+# The extension module is `kotoshu.kotoshu_native` inside the package
+# (pyproject's module-name places it there); maturin derives the module
+# name from the lib name. cdylib is what maturin links into the wheel; the
+# rlib keeps cargo test/clippy working.
+name = "kotoshu_native"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The engine, pinned per release (the ext-pin law: the wheel records the
+# exact engine it embeds; bump this line when the owner lifts the pin).
+kotoshu = { version = "=0.4.1", features = ["python"] }
+# The #[pymodule] macro runs in THIS crate, so pyo3 is a direct dependency.
+# abi3-py310: one wheel per platform serves every CPython >= 3.10.
+pyo3 = { version = "0.29", features = ["abi3-py310"] }

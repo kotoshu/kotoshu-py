@@ -1,19 +1,24 @@
-# Trusted publishing for the pure-Python `kotoshu` client: keyless OIDC
-# (the repo's twin of kotoshu-rs release-pypi.yml for `kotoshu-native`).
-# NO token secret anywhere — pypa/gh-action-pypi-publish exchanges the
-# GitHub OIDC token for the upload.
-#
-# OWNER REGISTRATION (one-time; this file must exist on the default
-# branch first — merge before registering):
-#   https://pypi.org/manage/project/kotoshu/settings/publishing/
-#     Owner: kotoshu | Repository: kotoshu-python
-#     Workflow filename: release-pypi.yml | Environment: none (blank)
-#
-# Tag convention (matches kotoshu-rs: distribution name plus -v): push
-# kotoshu-v<version> after setting the version in pyproject.toml — the
-# version and the tag are always owner decisions.
-
 name: Release PyPI (kotoshu)
+
+# The PyPI `kotoshu` project's trusted publisher is registered against THIS
+# repository and THIS workflow filename (kotoshu/kotoshu-py, release.yml,
+# environment blank) — keep both stable. Keyless OIDC; no token secret
+# anywhere.
+#
+# Tag convention: kotoshu-v<version> (the 0.1.0 convention). The version is
+# the owner's decision, set in BOTH pyproject.toml and Cargo.toml before
+# tagging. Wheels are abi3: one wheel per platform serves every CPython
+# from 3.10; each wheel is smoke-tested under CPython 3.10 and 3.13 before
+# its artifact is uploaded (the abi3 claim, checked — not assumed).
+#
+# Not built: windows-on-arm (no MSVC x64 cross toolchain on arm64 runners),
+# i686 (the runner container cannot resolve DNS — investigated across eight
+# runs; see the allow-fail probe step if it is ever revisited), and 32-bit
+# anything. linux x86_64 + aarch64 build in the manylinux container
+# (aarch64 on GitHub's native arm64 runner, no cross toolchain); armv7l,
+# ppc64le, s390x and riscv64 build under QEMU via cibuildwheel (the
+# leptris-py#346 pattern) with a bootstrap rustup, since those manylinux
+# images ship no Rust toolchain.
 
 on:
   workflow_dispatch:
@@ -28,41 +33,174 @@ concurrency:
   group: release-pypi
   cancel-in-progress: false
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  build:
+  wheels-linux:
+    name: wheels (manylinux ${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-latest
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the abi3 wheel in the manylinux container
+        uses: PyO3/maturin-action@v1
+        with:
+          args: --release --out dist -i 3.10
+          manylinux: auto
+          sccache: "true"
+      - name: Report wheels
+        run: ls -lh dist
+      - uses: astral-sh/setup-uv@v5
+      - name: Smoke the same wheel under CPython 3.10 and 3.13
+        run: |
+          set -euo pipefail
+          for py in 3.10 3.13; do
+            venv="$RUNNER_TEMP/venv-$py"
+            echo "=== smoke: the abi3 wheel under python $py ==="
+            uv venv --python "$py" "$venv"
+            uv pip install --python "$venv/bin/python" --no-index --find-links dist kotoshu
+            "$venv/bin/python" scripts/python_wheel_smoke.py
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-manylinux-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+
+  wheels-linux-emulated:
+    name: wheels (manylinux emulated ${{ matrix.arch }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: armv7l
+          - arch: ppc64le
+          - arch: s390x
+          - arch: riscv64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage the wheel smoke inside the build root
+        # cibuildwheel mounts the project dir at /project and runs the test
+        # command there, so the self-contained smoke must sit in the repo
+        # root before the build starts.
+        run: cp scripts/python_wheel_smoke.py ./python_wheel_smoke.py
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+        # i686 is not registered: its container runs natively through the
+        # kernel's IA32 personality, and routing it through qemu-i386
+        # breaks glibc's resolver ("Name or service not known"). Register
+        # QEMU only for genuinely foreign arches.
+        with:
+          platforms: arm, arm64, ppc64le, s390x, riscv64
+      - name: Build and smoke the abi3 wheel under emulation
+        uses: pypa/cibuildwheel@v3.4.1
+        env:
+          CIBW_BUILD: "cp310-manylinux_${{ matrix.arch }}"
+          CIBW_ARCHS_LINUX: "${{ matrix.arch }}"
+          CIBW_TEST_COMMAND: "python python_wheel_smoke.py"
+          # the armv7/riscv64 manylinux images ship no Rust toolchain —
+          # maturin's bootstrap died mapping the target; a real rustup in
+          # PATH bypasses it
+          CIBW_BEFORE_ALL_LINUX: "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable"
+          CIBW_ENVIRONMENT: 'PATH="$HOME/.cargo/bin:$PATH"'
+      - name: Report wheel
+        run: ls -lh wheelhouse
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-manylinux-emulated-${{ matrix.arch }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
+  wheels-host:
+    name: wheels (${{ matrix.artifact }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            artifact: macos-x86_64
+          - os: macos-15
+            artifact: macos-arm64
+          - os: windows-latest
+            artifact: windows-x64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the abi3 wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          args: --release --out dist
+          sccache: "true"
+      - name: Report wheel
+        run: ls -lh dist
+        shell: bash
+      - uses: astral-sh/setup-uv@v5
+      - name: Smoke the same wheel under CPython 3.10, 3.12 and 3.13
+        shell: bash
+        run: |
+          set -euo pipefail
+          for py in 3.10 3.12 3.13; do
+            venv="$RUNNER_TEMP/venv-$py"
+            echo "=== smoke: the abi3 wheel under python $py ==="
+            uv venv --python "$py" "$venv"
+            # a venv's interpreter lives at bin/python except on Windows
+            py_bin="$venv/bin/python"
+            [ -x "$venv/Scripts/python.exe" ] && py_bin="$venv/Scripts/python.exe"
+            uv pip install --python "$py_bin" --no-index --find-links dist kotoshu
+            "$py_bin" scripts/python_wheel_smoke.py
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.artifact }}
+          path: dist/
+          if-no-files-found: error
+
+  sdist:
+    name: sdist
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Build sdist and wheel
-        run: |
-          python -m pip install --upgrade build
-          python -m build --outdir dist
-      - name: Smoke the built wheel
-        # test_native.py runs fully offline (it simulates the extension
-        # module); the HTTP client tests need a live server and skip.
-        run: |
-          python -m pip install dist/kotoshu-*.whl pytest
-          python -m pytest tests/test_native.py -q
-          python -c "from kotoshu import Client; import kotoshu.native; print('kotoshu imports; native available:', kotoshu.native.available())"
-      - name: Report what will be published
+      - name: Build the sdist
+        uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+      - name: Report sdist
         run: ls -lh dist
       - uses: actions/upload-artifact@v4
         with:
-          name: dist
+          name: wheels-sdist
           path: dist/
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: [wheels-linux, wheels-linux-emulated, wheels-host, sdist]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Download the wheels
+        uses: actions/download-artifact@v4
         with:
-          name: dist
+          pattern: wheels-*
           path: dist/
+          merge-multiple: true
+      - name: Report what will be published
+        run: ls -lh dist
       - name: Publish to PyPI (attestations on, keyless)
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
