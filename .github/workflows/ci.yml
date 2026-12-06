@@ -35,13 +35,20 @@ jobs:
           done
           echo "server never became healthy" >&2; exit 1
       - name: Install (maturin develop builds the extension)
+        # maturin develop requires an active virtualenv; the venv is reused
+        # by the later steps (each step is a fresh shell).
         run: |
+          python -m venv .venv
+          . .venv/bin/activate
           python -m pip install --upgrade pip maturin pytest requests
           maturin develop
       - name: Test
-        run: python -m pytest -q
+        run: |
+          . .venv/bin/activate
+          python -m pytest -q
       - name: Wheel builds (abi3)
         run: |
+          . .venv/bin/activate
           maturin build --release --out dist
           ls -lh dist
           pip install dist/*.whl --force-reinstall --no-deps
