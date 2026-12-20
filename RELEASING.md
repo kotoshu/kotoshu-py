@@ -34,19 +34,24 @@ every CPython from 3.10; a new CPython minor version needs no rebuild.
 
 | Platform | Runner | Build |
 |---|---|---|
-| linux x86_64 (manylinux_2_28) | `ubuntu-latest` | container, one cp310-abi3 wheel |
-| linux aarch64 (manylinux_2_28) | `ubuntu-24.04-arm` | container, one cp310-abi3 wheel |
-| linux emulated: armv7l, ppc64le, s390x, riscv64 | `ubuntu-latest` under QEMU | cibuildwheel, one cp310-abi3 wheel each |
+| linux x86_64 (manylinux) | `ubuntu-latest` | container, one cp310-abi3 wheel |
+| linux aarch64 (manylinux) | `ubuntu-24.04-arm` | container, one cp310-abi3 wheel |
+| linux emulated manylinux: armv7l, ppc64le, s390x, riscv64 | `ubuntu-latest` under QEMU | cibuildwheel, one cp310-abi3 wheel each |
+| linux x86_64 (musllinux) | `ubuntu-latest` | cibuildwheel, one cp310-abi3 wheel |
+| linux aarch64 (musllinux) | `ubuntu-24.04-arm` | cibuildwheel, one cp310-abi3 wheel |
+| linux emulated musllinux: armv7l, ppc64le, s390x, riscv64 | `ubuntu-latest` under QEMU | cibuildwheel, one cp310-abi3 wheel each (armv7l + riscv64 allow-fail) |
 | macOS x86_64 | `macos-15-intel` | host, one wheel |
 | macOS arm64 | `macos-15` | host, one wheel |
 | windows x64 | `windows-latest` | host, one wheel |
+| windows x86 (win32) | `windows-latest` | i686-pc-windows-msvc cross target, smoke under the x86 interpreter |
+| windows ARM64 | `windows-11-arm` | host, one wheel |
 
-Not shipped: windows-on-arm (no MSVC x64 cross toolchain on arm64 runners),
-i686 (the runner container cannot resolve DNS — investigated across eight
-runs; see the allow-fail probe step in the workflow), and 32-bit anything.
-Every wheel is smoke-tested before upload under CPython 3.10 and 3.13 (the
-abi3 claim, checked) with `python_wheel_smoke.py`; `ci.yml` runs the
-package tests and the conformance smoke.
+Every wheel is smoke-tested before upload with `python_wheel_smoke.py`: the
+macOS and Windows x64 wheels under CPython 3.10, 3.12 and 3.13 (the abi3
+claim, checked); the win32 and win-arm64 wheels under the setup
+interpreter; every Linux wheel inside its build container.
+`workflow_dispatch` accepts `dry_run: true` to build and smoke the whole
+matrix without publishing.
 
 ## Build and verify locally (publish-free)
 
