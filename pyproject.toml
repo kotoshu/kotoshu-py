@@ -13,7 +13,7 @@ build-backend = "maturin"
 # The version is the owner's decision for every release (patch policy),
 # kept in sync with Cargo.toml (maturin reads this file).
 name = "kotoshu"
-version = "0.1.1"
+version = "0.1.2"
 description = "Kotoshu spell-check engine for Python: the native Rust engine (abi3 wheel) and the kotoshu-server HTTP client"
 readme = "README.md"
 license = { text = "BSD-2-Clause" }
