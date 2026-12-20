@@ -39,8 +39,8 @@ every CPython from 3.10; a new CPython minor version needs no rebuild.
 | linux emulated manylinux: armv7l, ppc64le, s390x, riscv64 | `ubuntu-latest` under QEMU | cibuildwheel, one cp310-abi3 wheel each |
 | linux x86_64 (musllinux) | `ubuntu-latest` | cibuildwheel, one cp310-abi3 wheel |
 | linux aarch64 (musllinux) | `ubuntu-24.04-arm` | cibuildwheel, one cp310-abi3 wheel |
-| linux emulated musllinux: ppc64le, riscv64 | `ubuntu-latest` under QEMU | cibuildwheel, one cp310-abi3 wheel each (riscv64 allow-fail) |
-| linux cross musllinux: armv7l, s390x | `ubuntu-latest` | zig-linked cross compile (maturin `--zig`), smoked under QEMU in alpine |
+| linux emulated musllinux: ppc64le, riscv64 | `ubuntu-latest` under QEMU | cibuildwheel, one cp310-abi3 wheel each |
+| linux cross musllinux: armv7l | `ubuntu-latest` | zig-linked cross compile (maturin `--zig`), smoked under QEMU in alpine |
 | macOS x86_64 | `macos-15-intel` | host, one wheel |
 | macOS arm64 | `macos-15` | host, one wheel |
 | windows x64 | `windows-latest` | host, one wheel |
@@ -51,9 +51,13 @@ Every wheel is smoke-tested before upload with `python_wheel_smoke.py`: the
 macOS and Windows x64 wheels under CPython 3.10, 3.12 and 3.13 (the abi3
 claim, checked); the win32 and win-arm64 wheels under the setup
 interpreter; every Linux wheel inside its build container; the
-zig-crossed musllinux armv7l/s390x wheels under QEMU in alpine.
+zig-crossed musllinux armv7l wheel under QEMU in alpine.
 `workflow_dispatch` accepts `dry_run: true` to build and smoke the whole
 matrix without publishing.
+
+musllinux is built for x86_64, aarch64, armv7l, ppc64le and riscv64;
+s390x is manylinux only — Rust has no s390x musl std target, and armv7l
+has no rustup musl host installer (built via maturin's zig linker).
 
 ## Build and verify locally (publish-free)
 

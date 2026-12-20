@@ -18,8 +18,9 @@ name: Release PyPI (kotoshu)
 #                      rustup, since those images ship no Rust toolchain)
 #   linux musllinux  — x86_64, aarch64 on their native runners via
 #                      cibuildwheel; ppc64le, riscv64 under QEMU via
-#                      cibuildwheel; armv7l and s390x zig-crossed from
-#                      x86_64 (rustup ships no musl host installer there)
+#                      cibuildwheel; armv7l zig-crossed from x86_64 (rustup
+#                      ships no musl host installer there; Rust has no
+#                      s390x musl std target, so s390x stays manylinux only)
 #   macOS            — x86_64 (macos-15-intel) + arm64 (macos-15) host builds
 #   windows          — x64 (windows-latest host), x86 (the i686-pc-windows-msvc
 #                      cross target on windows-latest), ARM64 (windows-11-arm)
@@ -135,17 +136,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # armv7l and s390x have no rustup musl host installer, so the
-          # in-container cibuildwheel bootstrap cannot install rustc.
-          # Cross-compile from x86_64 with maturin's zig linker (rustup
-          # ships the std targets) and smoke the wheel under QEMU in an
-          # alpine container.
+          # armv7l has no rustup musl host installer, so the in-container
+          # cibuildwheel bootstrap cannot install rustc. Cross-compile
+          # from x86_64 with maturin's zig linker (rustup ships the std
+          # target) and smoke the wheel under QEMU in an alpine container.
+          # s390x musl is not a Rust std target at all.
           - arch: armv7l
             target: armv7-unknown-linux-musleabihf
             platform: linux/arm/v7
-          - arch: s390x
-            target: s390x-unknown-linux-musl
-            platform: linux/s390x
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -184,7 +182,6 @@ jobs:
   wheels-linux-emulated:
     name: wheels (${{ matrix.musl && 'musllinux' || 'manylinux' }} emulated ${{ matrix.arch }})
     runs-on: ubuntu-latest
-    continue-on-error: ${{ matrix.allow_fail == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -195,13 +192,13 @@ jobs:
           - arch: riscv64
           # musllinux under QEMU: the same cibuildwheel machinery; the
           # rustup bootstrap installs the musl host toolchain (available
-          # for ppc64le + riscv64; armv7l and s390x have no rustup musl
-          # host installer — they build in wheels-linux-musl-cross)
+          # for ppc64le + riscv64; armv7l has no rustup musl host
+          # installer — it builds in wheels-linux-musl-cross; s390x musl
+          # is not a Rust std target)
           - arch: ppc64le
             musl: true
           - arch: riscv64
             musl: true
-            allow_fail: true # rustc under qemu-riscv64: runtime unobserved
     steps:
       - uses: actions/checkout@v4
       - name: Stage the wheel smoke inside the build root
