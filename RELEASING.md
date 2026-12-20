@@ -39,7 +39,8 @@ every CPython from 3.10; a new CPython minor version needs no rebuild.
 | linux emulated manylinux: armv7l, ppc64le, s390x, riscv64 | `ubuntu-latest` under QEMU | cibuildwheel, one cp310-abi3 wheel each |
 | linux x86_64 (musllinux) | `ubuntu-latest` | cibuildwheel, one cp310-abi3 wheel |
 | linux aarch64 (musllinux) | `ubuntu-24.04-arm` | cibuildwheel, one cp310-abi3 wheel |
-| linux emulated musllinux: armv7l, ppc64le, s390x, riscv64 | `ubuntu-latest` under QEMU | cibuildwheel, one cp310-abi3 wheel each (armv7l + riscv64 allow-fail) |
+| linux emulated musllinux: ppc64le, riscv64 | `ubuntu-latest` under QEMU | cibuildwheel, one cp310-abi3 wheel each (riscv64 allow-fail) |
+| linux cross musllinux: armv7l, s390x | `ubuntu-latest` | zig-linked cross compile (maturin `--zig`), smoked under QEMU in alpine |
 | macOS x86_64 | `macos-15-intel` | host, one wheel |
 | macOS arm64 | `macos-15` | host, one wheel |
 | windows x64 | `windows-latest` | host, one wheel |
@@ -49,7 +50,8 @@ every CPython from 3.10; a new CPython minor version needs no rebuild.
 Every wheel is smoke-tested before upload with `python_wheel_smoke.py`: the
 macOS and Windows x64 wheels under CPython 3.10, 3.12 and 3.13 (the abi3
 claim, checked); the win32 and win-arm64 wheels under the setup
-interpreter; every Linux wheel inside its build container.
+interpreter; every Linux wheel inside its build container; the
+zig-crossed musllinux armv7l/s390x wheels under QEMU in alpine.
 `workflow_dispatch` accepts `dry_run: true` to build and smoke the whole
 matrix without publishing.
 
