@@ -2,10 +2,11 @@
 
 **State: 0.1.0 (the HTTP-only client) was published from this repository;
 0.1.1 is the first release of the merged package — the Rust engine (abi3
-wheel) plus this repository's Python API. Owner decision (2026-12-05): one
-package on PyPI.** The retired `kotoshu-native` name is not re-released;
-`import kotoshu_native` keeps working as a compatibility name inside
-`kotoshu`.
+wheel) plus this repository's Python API; 0.1.2 carries the full platform
+wheel matrix (musllinux, Windows x86 and ARM64). Owner decision
+(2026-12-05): one package on PyPI.** The retired `kotoshu-native` name is
+not re-released; `import kotoshu_native` keeps working as a compatibility
+name inside `kotoshu`.
 
 The version is the owner's decision for every release (patch policy) and
 must be set in BOTH `pyproject.toml` and `Cargo.toml` (kept in sync —
