@@ -72,10 +72,10 @@ jobs:
       - name: Report wheels
         run: ls -lh dist
       - uses: astral-sh/setup-uv@v5
-      - name: Smoke the same wheel under CPython 3.10 and 3.13
+      - name: Smoke the same wheel under CPython 3.10, 3.12 and 3.13
         run: |
           set -euo pipefail
-          for py in 3.10 3.13; do
+          for py in 3.10 3.12 3.13; do
             venv="$RUNNER_TEMP/venv-$py"
             echo "=== smoke: the abi3 wheel under python $py ==="
             uv venv --python "$py" "$venv"
