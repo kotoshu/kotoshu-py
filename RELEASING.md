@@ -3,8 +3,8 @@
 **State: 0.1.0 (the HTTP-only client) was published from this repository;
 0.1.1 is the first release of the merged package — the Rust engine (abi3
 wheel) plus this repository's Python API; 0.1.2 carries the full platform
-wheel matrix (musllinux, Windows x86 and ARM64); the next release carries
-the semalume wheel set — one macOS universal2 wheel, manylinux2014 for all
+wheel matrix (musllinux, Windows x86 and ARM64); 0.1.3 carries the
+semalume wheel set — one macOS universal2 wheel, manylinux2014 for all
 six glibc arches (i686 added; armv7l zig-crossed at the glibc 2.17 floor),
 and musllinux_1_2 i686. Owner decision (2026-12-05): one package on PyPI.** The retired `kotoshu-native` name is
 not re-released; `import kotoshu_native` keeps working as a compatibility
