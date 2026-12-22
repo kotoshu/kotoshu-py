@@ -8,22 +8,29 @@ name: Release PyPI (kotoshu)
 # Tag convention: kotoshu-v<version> (the 0.1.0 convention). The version is
 # the owner's decision, set in BOTH pyproject.toml and Cargo.toml before
 # tagging. Wheels are abi3: one wheel per platform serves every CPython
-# from 3.10; each wheel is smoke-tested under CPython 3.10 and 3.13 before
-# its artifact is uploaded (the abi3 claim, checked — not assumed).
+# from 3.10; each wheel is smoke-tested under CPython 3.10, 3.12 and 3.13
+# before its artifact is uploaded (the abi3 claim, checked — not assumed).
 #
-# Wheel matrix — one abi3 wheel per platform family CPython 3.10+ runs on:
-#   linux manylinux  — x86_64, aarch64 on their native runners (maturin
-#                      inside the manylinux container); armv7l, ppc64le,
-#                      s390x, riscv64 under QEMU via cibuildwheel (bootstrap
-#                      rustup, since those images ship no Rust toolchain)
-#   linux musllinux  — x86_64, aarch64 on their native runners via
+# Wheel matrix (the semalume set) — one abi3 wheel per platform:
+#   macOS            — one universal2 wheel (x86_64 + arm64 slices), built
+#                      with maturin's universal2-apple-darwin virtual target;
+#                      smoked on an Intel runner and on an Apple Silicon runner
+#   linux manylinux2014 — x86_64, aarch64 on their native runners (maturin
+#                      inside the manylinux2014 container); i686, ppc64le,
+#                      s390x under QEMU via cibuildwheel on the manylinux2014
+#                      images (bootstrap rustup, since those images ship no
+#                      Rust toolchain); armv7l zig-crossed from x86_64 (the
+#                      manylinux project ships no manylinux2014 armv7l image;
+#                      a zig build defaults to the manylinux2014/2_17 floor);
+#                      riscv64 under QEMU as manylinux_2_39 (no 2014 image)
+#   linux musllinux_1_2 — x86_64, aarch64 on their native runners via
 #                      cibuildwheel; ppc64le, riscv64 under QEMU via
-#                      cibuildwheel; armv7l zig-crossed from x86_64 (rustup
-#                      ships no musl host installer there; Rust has no
-#                      s390x musl std target, so s390x stays manylinux only)
-#   macOS            — x86_64 (macos-15-intel) + arm64 (macos-15) host builds
-#   windows          — x64 (windows-latest host), x86 (the i686-pc-windows-msvc
-#                      cross target on windows-latest), ARM64 (windows-11-arm)
+#                      cibuildwheel; armv7l and i686 zig-crossed from x86_64
+#                      (rustup ships no musl host installer there; s390x musl
+#                      is not a Rust std target)
+#   windows          — win_amd64 (windows-latest host), win32 (the
+#                      i686-pc-windows-msvc cross target on windows-latest),
+#                      win_arm64 (windows-11-arm)
 #   sdist
 # A workflow_dispatch run accepts dry_run: true to build and smoke every
 # wheel without publishing; the kotoshu-v* tag push publishes.
@@ -129,21 +136,38 @@ jobs:
           path: wheelhouse/*.whl
           if-no-files-found: error
 
-  wheels-linux-musl-cross:
-    name: wheels (musllinux cross ${{ matrix.arch }})
+  wheels-linux-cross:
+    name: wheels (${{ matrix.lib }} cross ${{ matrix.arch }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          # armv7l has no rustup musl host installer, so the in-container
-          # cibuildwheel bootstrap cannot install rustc. Cross-compile
-          # from x86_64 with maturin's zig linker (rustup ships the std
-          # target) and smoke the wheel under QEMU in an alpine container.
-          # s390x musl is not a Rust std target at all.
-          - arch: armv7l
+          # Cross-compile from x86_64 with maturin's zig linker (rustup
+          # ships the std targets) and smoke the wheel under the matching
+          # userland:
+          #   musllinux armv7l / i686 — rustup ships no musl HOST installer
+          #     for either, so the in-container cibuildwheel bootstrap
+          #     cannot install rustc there.
+          #   manylinux armv7l — the manylinux project ships no manylinux2014
+          #     armv7l image (only 2_31/2_35); a zig manylinux build
+          #     defaults to the manylinux2014 / glibc 2.17 floor, so the
+          #     wheel carries the manylinux2014_armv7l tag.
+          - lib: musllinux
+            arch: armv7l
             target: armv7-unknown-linux-musleabihf
             platform: linux/arm/v7
+            smoke: alpine
+          - lib: musllinux
+            arch: i686
+            target: i686-unknown-linux-musl
+            platform: linux/386
+            smoke: alpine
+          - lib: manylinux
+            arch: armv7l
+            target: armv7-unknown-linux-gnueabihf
+            platform: linux/arm/v7
+            smoke: debian
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -163,8 +187,13 @@ jobs:
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
         with:
-          platforms: all
-      - name: Smoke the wheel under QEMU (alpine)
+          # i686 is not registered: its container runs natively through the
+          # kernel's IA32 personality, and routing it through qemu-i386
+          # breaks glibc's resolver ("Name or service not known"). Register
+          # QEMU only for genuinely foreign arches.
+          platforms: arm, arm64
+      - name: Smoke the wheel under QEMU (alpine, musllinux)
+        if: matrix.smoke == 'alpine'
         run: |
           set -euo pipefail
           docker run --rm --platform ${{ matrix.platform }} \
@@ -173,9 +202,19 @@ jobs:
               PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install -q /io/dist/*.whl
               python3 /io/scripts/python_wheel_smoke.py
             '
+      - name: Smoke the wheel under QEMU (debian glibc, manylinux armv7l)
+        if: matrix.smoke == 'debian'
+        run: |
+          set -euo pipefail
+          docker run --rm --platform ${{ matrix.platform }} \
+            -v "$PWD":/io -w /io arm32v7/debian:bookworm-slim sh -c '
+              apt-get update -qq && apt-get install -y -qq python3 python3-pip >/dev/null 2>&1
+              PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install -q --break-system-packages /io/dist/*.whl
+              python3 /io/scripts/python_wheel_smoke.py
+            '
       - uses: actions/upload-artifact@v4
         with:
-          name: wheels-musllinux-${{ matrix.arch }}
+          name: wheels-${{ matrix.lib }}-${{ matrix.arch }}
           path: dist/*.whl
           if-no-files-found: error
 
@@ -186,15 +225,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - arch: armv7l
+          - arch: i686
           - arch: ppc64le
           - arch: s390x
+          # riscv64 has no manylinux2014 image — it builds as manylinux_2_39
           - arch: riscv64
           # musllinux under QEMU: the same cibuildwheel machinery; the
           # rustup bootstrap installs the musl host toolchain (available
-          # for ppc64le + riscv64; armv7l has no rustup musl host
-          # installer — it builds in wheels-linux-musl-cross; s390x musl
-          # is not a Rust std target)
+          # for ppc64le + riscv64; armv7l and i686 have no rustup musl host
+          # installer — they build in wheels-linux-cross; s390x musl is
+          # not a Rust std target)
           - arch: ppc64le
             musl: true
           - arch: riscv64
@@ -219,11 +259,19 @@ jobs:
         env:
           CIBW_BUILD: "cp310-${{ matrix.musl && 'musllinux' || 'manylinux' }}_${{ matrix.arch }}"
           CIBW_ARCHS_LINUX: "${{ matrix.arch }}"
+          # the manylinux2014 image wherever the manylinux project publishes
+          # one: the semalume matrix targets the glibc 2.17 floor
+          # (cibuildwheel's default is manylinux_2_28)
+          CIBW_MANYLINUX_X86_64_IMAGE: manylinux2014
+          CIBW_MANYLINUX_I686_IMAGE: manylinux2014
+          CIBW_MANYLINUX_AARCH64_IMAGE: manylinux2014
+          CIBW_MANYLINUX_PPC64LE_IMAGE: manylinux2014
+          CIBW_MANYLINUX_S390X_IMAGE: manylinux2014
           # {project} is the container mount root: the smoke must be
           # referenced by absolute path — the test command runs from a
           # fresh temp cwd, where a relative name does not resolve.
           CIBW_TEST_COMMAND: "python {project}/python_wheel_smoke.py"
-          # the armv7/riscv64 manylinux images ship no Rust toolchain —
+          # the ppc64le/s390x/riscv64 images ship no Rust toolchain —
           # maturin's bootstrap died mapping the target; a real rustup in
           # PATH bypasses it
           CIBW_BEFORE_ALL_LINUX: "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable"
@@ -244,10 +292,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15-intel
-            artifact: macos-x86_64
+          # one universal2 macOS wheel (x86_64 + arm64 slices): maturin's
+          # universal2-apple-darwin virtual target builds both slices and
+          # lipo-merges them; the wheel tag carries
+          # macosx_10_12_universal2 + the per-arch tags
           - os: macos-15
-            artifact: macos-arm64
+            artifact: macos-universal2
+            target: universal2-apple-darwin
+            rust_targets: x86_64-apple-darwin aarch64-apple-darwin
           - os: windows-latest
             artifact: windows-x64
           # the 32-bit Windows leg: cross-compile to i686-pc-windows-msvc
@@ -267,6 +319,12 @@ jobs:
           # empty means the runner's native arch; x86 / arm64 select the
           # smoke interpreter for the non-native Windows legs
           architecture: ${{ matrix.python_arch }}
+      - name: Install both Rust targets for the universal2 macOS wheel
+        # maturin-action skips its rustup target step for universal2, so
+        # both slices' targets must be present before the build
+        if: matrix.target == 'universal2-apple-darwin'
+        shell: bash
+        run: rustup target add ${{ matrix.rust_targets }}
       - name: Build the abi3 wheel
         uses: PyO3/maturin-action@v1
         with:
@@ -293,6 +351,17 @@ jobs:
             uv pip install --python "$py_bin" --no-index --find-links dist kotoshu
             "$py_bin" scripts/python_wheel_smoke.py
           done
+      - name: The universal2 wheel loads its arm64 slice here
+        if: matrix.artifact == 'macos-universal2'
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/venv-3.12/bin/python" -c '
+            import platform
+            machine = platform.machine()
+            print("loaded slice:", machine)
+            assert machine == "arm64", machine
+          '
       - name: Smoke the wheel under the setup interpreter (win32, win-arm64)
         if: matrix.artifact == 'windows-x86' || matrix.artifact == 'windows-arm64'
         shell: bash
@@ -305,6 +374,38 @@ jobs:
           name: wheels-${{ matrix.artifact }}
           path: dist/
           if-no-files-found: error
+
+  wheels-host-macos-intel:
+    name: wheels (macos-universal2 x86_64 smoke)
+    needs: wheels-host
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheels-macos-universal2
+          path: dist/
+      - name: Report wheel
+        run: ls -lh dist
+        shell: bash
+      - uses: astral-sh/setup-uv@v5
+      - name: Smoke the universal2 wheel under CPython 3.10, 3.12 and 3.13 (x86_64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for py in 3.10 3.12 3.13; do
+            venv="$RUNNER_TEMP/venv-$py"
+            echo "=== smoke: the universal2 abi3 wheel under python $py (x86_64) ==="
+            uv venv --python "$py" "$venv"
+            uv pip install --python "$venv/bin/python" --no-index --find-links dist kotoshu
+            "$venv/bin/python" scripts/python_wheel_smoke.py
+            "$venv/bin/python" -c '
+              import platform
+              machine = platform.machine()
+              print("loaded slice:", machine)
+              assert machine == "x86_64", machine
+            '
+          done
 
   sdist:
     name: sdist
@@ -328,7 +429,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [wheels-linux, wheels-linux-musl, wheels-linux-musl-cross, wheels-linux-emulated, wheels-host, sdist]
+    needs: [wheels-linux, wheels-linux-musl, wheels-linux-cross, wheels-linux-emulated, wheels-host, wheels-host-macos-intel, sdist]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     steps:

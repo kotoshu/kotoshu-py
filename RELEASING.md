@@ -3,8 +3,10 @@
 **State: 0.1.0 (the HTTP-only client) was published from this repository;
 0.1.1 is the first release of the merged package — the Rust engine (abi3
 wheel) plus this repository's Python API; 0.1.2 carries the full platform
-wheel matrix (musllinux, Windows x86 and ARM64). Owner decision
-(2026-12-05): one package on PyPI.** The retired `kotoshu-native` name is
+wheel matrix (musllinux, Windows x86 and ARM64); the next release carries
+the semalume wheel set — one macOS universal2 wheel, manylinux2014 for all
+six glibc arches (i686 added; armv7l zig-crossed at the glibc 2.17 floor),
+and musllinux_1_2 i686. Owner decision (2026-12-05): one package on PyPI.** The retired `kotoshu-native` name is
 not re-released; `import kotoshu_native` keeps working as a compatibility
 name inside `kotoshu`.
 
@@ -37,28 +39,33 @@ every CPython from 3.10; a new CPython minor version needs no rebuild.
 |---|---|---|
 | linux x86_64 (manylinux) | `ubuntu-latest` | container, one cp310-abi3 wheel |
 | linux aarch64 (manylinux) | `ubuntu-24.04-arm` | container, one cp310-abi3 wheel |
-| linux emulated manylinux: armv7l, ppc64le, s390x, riscv64 | `ubuntu-latest` under QEMU | cibuildwheel, one cp310-abi3 wheel each |
-| linux x86_64 (musllinux) | `ubuntu-latest` | cibuildwheel, one cp310-abi3 wheel |
-| linux aarch64 (musllinux) | `ubuntu-24.04-arm` | cibuildwheel, one cp310-abi3 wheel |
+| linux emulated manylinux2014: i686, ppc64le, s390x | `ubuntu-latest` under QEMU (i686 runs on the kernel's IA32 personality) | cibuildwheel on the manylinux2014 images, one cp310-abi3 wheel each |
+| linux emulated manylinux_2_39: riscv64 | `ubuntu-latest` under QEMU | cibuildwheel, one cp310-abi3 wheel (no manylinux2014 image exists for riscv64) |
+| linux x86_64 (musllinux_1_2) | `ubuntu-latest` | cibuildwheel, one cp310-abi3 wheel |
+| linux aarch64 (musllinux_1_2) | `ubuntu-24.04-arm` | cibuildwheel, one cp310-abi3 wheel |
 | linux emulated musllinux: ppc64le, riscv64 | `ubuntu-latest` under QEMU | cibuildwheel, one cp310-abi3 wheel each |
-| linux cross musllinux: armv7l | `ubuntu-latest` | zig-linked cross compile (maturin `--zig`), smoked under QEMU in alpine |
-| macOS x86_64 | `macos-15-intel` | host, one wheel |
-| macOS arm64 | `macos-15` | host, one wheel |
+| linux cross: musllinux armv7l, musllinux i686, manylinux2014 armv7l | `ubuntu-latest` | zig-linked cross compile (maturin `--zig`), smoked under QEMU (alpine for musllinux; debian bookworm for the glibc armv7l) |
+| macOS universal2 (x86_64 + arm64) | `macos-15` builds, `macos-15-intel` re-smokes | maturin `universal2-apple-darwin`, one fat wheel, both slices smoked |
 | windows x64 | `windows-latest` | host, one wheel |
 | windows x86 (win32) | `windows-latest` | i686-pc-windows-msvc cross target, smoke under the x86 interpreter |
 | windows ARM64 | `windows-11-arm` | host, one wheel |
 
 Every wheel is smoke-tested before upload with `python_wheel_smoke.py`: the
-macOS and Windows x64 wheels under CPython 3.10, 3.12 and 3.13 (the abi3
-claim, checked); the win32 and win-arm64 wheels under the setup
+macOS universal2 and Windows x64 wheels under CPython 3.10, 3.12 and 3.13
+(the abi3 claim, checked), on both the Apple Silicon and Intel runners with
+the loaded-slice asserted; the win32 and win-arm64 wheels under the setup
 interpreter; every Linux wheel inside its build container; the
-zig-crossed musllinux armv7l wheel under QEMU in alpine.
+zig-crossed wheels under QEMU (alpine for musllinux, debian bookworm for
+the glibc armv7l).
 `workflow_dispatch` accepts `dry_run: true` to build and smoke the whole
 matrix without publishing.
 
-musllinux is built for x86_64, aarch64, armv7l, ppc64le and riscv64;
-s390x is manylinux only — Rust has no s390x musl std target, and armv7l
-has no rustup musl host installer (built via maturin's zig linker).
+musllinux_1_2 is built for x86_64, i686, aarch64, armv7l, ppc64le and
+riscv64; s390x is manylinux only — Rust has no s390x musl std target.
+armv7l and i686 musl have no rustup musl host installer, and the manylinux
+project ships no manylinux2014 armv7l image — all three are built via
+maturin's zig linker, whose manylinux builds default to the
+manylinux2014 / glibc 2.17 floor.
 
 ## Build and verify locally (publish-free)
 
