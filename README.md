@@ -14,10 +14,11 @@ pip install kotoshu          # the native engine (default backend)
 pip install kotoshu[http]    # + the kotoshu-server HTTP client (requests)
 ```
 
-One abi3 wheel per platform serves every CPython from 3.10: Linux manylinux
-(x86_64, aarch64, armv7l, ppc64le, s390x, riscv64) and musllinux (x86_64,
-aarch64, armv7l, ppc64le, riscv64), macOS x86_64 and arm64, and Windows
-x64, x86 and ARM64. On a platform without a prebuilt wheel pip compiles the
+One abi3 wheel per platform serves every CPython from 3.10: Linux manylinux2014
+(x86_64, i686, aarch64, armv7l, ppc64le, s390x; riscv64 ships as
+manylinux_2_39) and musllinux_1_2 (x86_64, i686, aarch64, armv7l; ppc64le and
+riscv64 also), one macOS universal2 wheel (Intel + Apple Silicon), and
+Windows x64, x86 and ARM64. On a platform without a prebuilt wheel pip compiles the
 sdist, which needs a Rust toolchain.
 
 ## Native engine (offline, default)
