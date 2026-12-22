@@ -220,7 +220,12 @@ jobs:
 
   wheels-linux-emulated:
     name: wheels (${{ matrix.musl && 'musllinux' || 'manylinux' }} emulated ${{ matrix.arch }})
-    runs-on: ubuntu-latest
+    # Pinned to ubuntu-24.04: on ubuntu-latest (Ubuntu 26.04) Docker
+    # 29.4.2's seccomp profile denies socketcall(2), the syscall 32-bit
+    # i386 glibc uses for every socket — so the i686 container cannot
+    # resolve DNS (actions/runner-images#14790). Docker 29.4.3 reverts
+    # the block; re-test the pin when the image catches up.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -356,12 +361,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/venv-3.12/bin/python" -c '
-            import platform
-            machine = platform.machine()
-            print("loaded slice:", machine)
-            assert machine == "arm64", machine
-          '
+          "$RUNNER_TEMP/venv-3.12/bin/python" -c 'import platform; m = platform.machine(); print("loaded slice:", m); assert m == "arm64", m'
       - name: Smoke the wheel under the setup interpreter (win32, win-arm64)
         if: matrix.artifact == 'windows-x86' || matrix.artifact == 'windows-arm64'
         shell: bash
@@ -399,12 +399,7 @@ jobs:
             uv venv --python "$py" "$venv"
             uv pip install --python "$venv/bin/python" --no-index --find-links dist kotoshu
             "$venv/bin/python" scripts/python_wheel_smoke.py
-            "$venv/bin/python" -c '
-              import platform
-              machine = platform.machine()
-              print("loaded slice:", machine)
-              assert machine == "x86_64", machine
-            '
+            "$venv/bin/python" -c 'import platform; m = platform.machine(); print("loaded slice:", m); assert m == "x86_64", m'
           done
 
   sdist:
