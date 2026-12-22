@@ -2,7 +2,7 @@
 name = "kotoshu-py"
 # The PyPI distribution version is the owner's decision for every release
 # (patch policy); kept in sync with pyproject.toml (maturin reads that file).
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 license = "BSD-2-Clause"
 repository = "https://github.com/kotoshu/kotoshu-py"
